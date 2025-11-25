@@ -3,6 +3,7 @@ package com.example.ep_apisql_20nov.adapter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -13,119 +14,125 @@ import com.example.ep_apisql_20nov.models.Empresa;
 
 import java.util.List;
 
-public class EmpresaAdapter {
-    private List<Empresa> empresa;
+public class EmpresaAdapter extends RecyclerView.Adapter<EmpresaAdapter.EmpresaViewHolder> {
+    private List<Empresa> empresas;
     private OnEmpresaClickListener listener;
 
-    public interface OnInsumoClickListener {
-        void onInsumoClick(Empresa empresa);
+    public interface OnEmpresaClickListener {
+        void onEmpresaClick(Empresa empresa);
         void onEditClick(Empresa empresa);
         void onDeleteClick(Empresa empresa);
     }
 
-    public EmpresaAdapter(List<Empresa> empresa, OnEmpresaClickListener listener) {
-        this.empresa = empresa;
+    public EmpresaAdapter(List<Empresa> empresas, OnEmpresaClickListener listener) {
+        this.empresas = empresas;
         this.listener = listener;
     }
 
     @NonNull
     @Override
-    public InsumoViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+    public EmpresaViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_insumo, parent, false);
-        return new InsumoViewHolder(view);
+                .inflate(R.layout.item_empresa, parent, false);
+        return new EmpresaViewHolder(view);
     }
 
     @Override
-    public void onBindViewHolder(@NonNull InsumoViewHolder holder, int position) {
-        Empresa empresa = empresa.get(position);
+    public void onBindViewHolder(@NonNull EmpresaViewHolder holder, int position) {
+        Empresa empresa = empresas.get(position);
         holder.bind(empresa);
     }
 
     @Override
     public int getItemCount() {
-        return empresa != null ? empresa.size() : 0;
+        return empresas != null ? empresas.size() : 0;
     }
 
-    public void updateList(List<Empresa> newInsumos) {
-        this.empresa = newEmpresa;
+    public void updateList(List<Empresa> nuevasEmpresas) {
+        this.empresas = nuevasEmpresas;
         notifyDataSetChanged();
     }
 
-    class InsumoViewHolder extends RecyclerView.ViewHolder {
+    // Método helper para reemplazar $ por Bs.
+    private String reemplazarDolarPorBs(String texto) {
+        if (texto == null) {
+            return null;
+        }
+        return texto.replace("$", "Bs.");
+    }
+
+    class EmpresaViewHolder extends RecyclerView.ViewHolder {
         private TextView tvNombreEmpresa;
         private TextView tvTelefono;
         private TextView tvDomicilio;
         private TextView tvObservaciones;
         private TextView tvContacto;
         private TextView tvAbreviatura;
+        private Button btnEdit;
+        private Button btnDelete;
 
         public EmpresaViewHolder(@NonNull View itemView) {
             super(itemView);
-            this.itemView = itemView;
             tvNombreEmpresa = itemView.findViewById(R.id.tvNombreEmpresa);
             tvTelefono = itemView.findViewById(R.id.tvTelefono);
             tvDomicilio = itemView.findViewById(R.id.tvDomicilio);
             tvObservaciones = itemView.findViewById(R.id.tvObservaciones);
             tvContacto = itemView.findViewById(R.id.tvContacto);
             tvAbreviatura = itemView.findViewById(R.id.tvAbreviatura);
+            btnEdit = itemView.findViewById(R.id.btnEdit);
+            btnDelete = itemView.findViewById(R.id.btnDelete);
         }
 
         public void bind(Empresa empresa) {
-            tvNombreEmpresa.setText(empresa.getNombre());
-
-            if (insumo.getCantidad() != null) {
-                tvCantidad.setText(String.format("%.2f", insumo.getCantidad()));
+            tvNombreEmpresa.setText(reemplazarDolarPorBs(empresa.getNombre() != null ? empresa.getNombre() : "Sin nombre"));
+            
+            if (empresa.getTelefonos() != null && !empresa.getTelefonos().isEmpty()) {
+                tvTelefono.setText(reemplazarDolarPorBs(empresa.getTelefonos()));
             } else {
-                tvCantidad.setText("0.00");
+                tvTelefono.setText("Sin teléfono");
             }
 
-            tvUnidadMedida.setText(insumo.getUnidadMedida() != null ? insumo.getUnidadMedida() : "");
-
-            if (insumo.getPrecioUnitario() != null) {
-                tvPrecioUnitario.setText(String.format("$%.2f", insumo.getPrecioUnitario()));
+            if (empresa.getDomicilio() != null && !empresa.getDomicilio().isEmpty()) {
+                tvDomicilio.setText("Domicilio: " + reemplazarDolarPorBs(empresa.getDomicilio()));
             } else {
-                tvPrecioUnitario.setText("$0.00");
+                tvDomicilio.setText("Domicilio: No especificado");
             }
 
-            if (insumo.getPrecioTotal() != null) {
-                tvPrecioTotal.setText(String.format("Total: $%.2f", insumo.getPrecioTotal()));
+            if (empresa.getObservaciones() != null && !empresa.getObservaciones().isEmpty()) {
+                tvObservaciones.setText("Observaciones: " + reemplazarDolarPorBs(empresa.getObservaciones()));
             } else {
-                tvPrecioTotal.setText("Total: $0.00");
+                tvObservaciones.setText("Observaciones: Ninguna");
             }
 
-            // Indicador de stock bajo
-            if (insumo.isStockBajo()) {
-                tvStockBajo.setVisibility(View.VISIBLE);
-                tvStockBajo.setText("⚠ Stock Bajo");
-                tvStockBajo.setBackgroundColor(itemView.getContext().getResources().getColor(android.R.color.holo_red_light));
+            if (empresa.getContacto() != null && !empresa.getContacto().isEmpty()) {
+                tvContacto.setText("Contacto: " + reemplazarDolarPorBs(empresa.getContacto()));
             } else {
-                tvStockBajo.setVisibility(View.GONE);
+                tvContacto.setText("Contacto: No especificado");
+            }
+
+            if (empresa.getAbreviatura() != null && !empresa.getAbreviatura().isEmpty()) {
+                tvAbreviatura.setText(reemplazarDolarPorBs(empresa.getAbreviatura()));
+            } else {
+                tvAbreviatura.setText("N/A");
             }
 
             // Click en el item
             itemView.setOnClickListener(v -> {
                 if (listener != null) {
-                    listener.onInsumoClick(insumo);
+                    listener.onEmpresaClick(empresa);
                 }
             });
 
-            // Botones de acción (se pueden agregar en el layout)
-            itemView.findViewById(R.id.btnEdit).setOnClickListener(v -> {
+            // Botones de acción
+            btnEdit.setOnClickListener(v -> {
                 if (listener != null) {
-                    listener.onEditClick(insumo);
+                    listener.onEditClick(empresa);
                 }
             });
 
-            itemView.findViewById(R.id.btnDelete).setOnClickListener(v -> {
+            btnDelete.setOnClickListener(v -> {
                 if (listener != null) {
-                    listener.onDeleteClick(insumo);
-                }
-            });
-
-            itemView.findViewById(R.id.btnRestock).setOnClickListener(v -> {
-                if (listener != null) {
-                    listener.onRestockClick(insumo);
+                    listener.onDeleteClick(empresa);
                 }
             });
         }

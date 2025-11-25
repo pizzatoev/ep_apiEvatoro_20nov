@@ -5,38 +5,33 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
-import android.view.MenuItem;
 import android.view.View;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.Spinner;
-import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import androidx.cardview.widget.CardView;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 import com.example.ep_apisql_20nov.adapter.EmpresaAdapter;
 import com.example.ep_apisql_20nov.database.DBHelper;
 import com.example.ep_apisql_20nov.models.Empresa;
+import com.example.ep_apisql_20nov.utils.ApiClient;
+import com.example.ep_apisql_20nov.utils.ApiService;
+import com.example.ep_apisql_20nov.utils.NetworkUtils;
 import com.example.ep_apisql_20nov.utils.SyncManager;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.textfield.TextInputEditText;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
+
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -44,433 +39,404 @@ public class MainActivity extends AppCompatActivity {
     private EmpresaAdapter adapter;
     private DBHelper dbHelper;
     private SyncManager syncManager;
+    private ApiService apiService;
+    
+    private List<Empresa> listaEmpresas = new ArrayList<>();
+    private List<Empresa> listaEmpresasCompleta = new ArrayList<>(); // Lista completa para filtrar
+    
+    private TextInputEditText etNombreEmpresa;
+    private TextInputEditText etTelefono;
+    private TextInputEditText etDomicilio;
+    private TextInputEditText etObservaciones;
+    private TextInputEditText etContacto;
+    private TextInputEditText etAbreviatura;
+    private TextInputEditText etBuscar;
+    private Button btnGuardar;
+    private Button btnCancelar;
+    private CardView cardFormulario;
     private FloatingActionButton fabAgregar;
-
-    private List<Empresa> insumosCompletos;
-    private String categoriaFiltro = "Todas";
+    private Toolbar toolbar;
+    
+    private Integer idEmpresaActual = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_inventario);
-
-        Toolbar toolbar = findViewById(R.id.toolbar);
-        setSupportActionBar(toolbar);
-        if (getSupportActionBar() != null) {
-            getSupportActionBar().setTitle("Inventario de Insumos");
-            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-        }
+        setContentView(R.layout.activity_main);
 
         dbHelper = new DBHelper(this);
         syncManager = new SyncManager(this);
+        apiService = ApiClient.getApiService();
 
         inicializarVistas();
-        cargarInsumos();
-        configurarFiltros();
+        configurarToolbar();
+        configurarListeners();
+        cargarEmpresas();
 
         // Verificar conexión y sincronizar si hay internet
         if (NetworkUtils.isNetworkAvailable(this)) {
-            syncManager.sincronizarTodo();
+            sincronizarDesdeAPI();
+            syncManager.sincronizarPendientes();
         } else {
             mostrarMensajeSinConexion();
         }
     }
 
     private void inicializarVistas() {
-        recyclerViewInsumos = findViewById(R.id.recyclerViewInsumos);
-        etBuscarNombre = findViewById(R.id.etBuscarNombre);
-        spinnerCategoria = findViewById(R.id.spinnerCategoria);
+        toolbar = findViewById(R.id.toolbar);
+        recyclerViewEmpresas = findViewById(R.id.recyclerViewEmpresas);
+        etNombreEmpresa = findViewById(R.id.etNombreEmpresa);
+        etTelefono = findViewById(R.id.etTelefono);
+        etDomicilio = findViewById(R.id.etDomicilio);
+        etObservaciones = findViewById(R.id.etObservaciones);
+        etContacto = findViewById(R.id.etContacto);
+        etAbreviatura = findViewById(R.id.etAbreviatura);
+        etBuscar = findViewById(R.id.etBuscar);
+        btnGuardar = findViewById(R.id.btnGuardar);
+        btnCancelar = findViewById(R.id.btnCancelar);
+        cardFormulario = findViewById(R.id.cardFormulario);
         fabAgregar = findViewById(R.id.fabAgregar);
 
-        recyclerViewInsumos.setLayoutManager(new LinearLayoutManager(this));
-
-        adapter = new InsumoAdapter(new ArrayList<>(), new InsumoAdapter.OnInsumoClickListener() {
+        recyclerViewEmpresas.setLayoutManager(new LinearLayoutManager(this));
+        
+        adapter = new EmpresaAdapter(listaEmpresas, new EmpresaAdapter.OnEmpresaClickListener() {
             @Override
-            public void onInsumoClick(Insumo insumo) {
-                // Mostrar detalles o editar
-                mostrarDialogoInsumo(insumo, false);
+            public void onEmpresaClick(Empresa empresa) {
+                // Mostrar detalles
             }
 
             @Override
-            public void onEditClick(Insumo insumo) {
-                mostrarDialogoInsumo(insumo, true);
+            public void onEditClick(Empresa empresa) {
+                editarEmpresa(empresa);
             }
 
             @Override
-            public void onDeleteClick(Insumo insumo) {
-                confirmarEliminar(insumo);
+            public void onDeleteClick(Empresa empresa) {
+                confirmarEliminar(empresa);
             }
+        });
+        
+        recyclerViewEmpresas.setAdapter(adapter);
+    }
 
-            @Override
-            public void onRestockClick(Insumo insumo) {
-                mostrarDialogoRestock(insumo);
+    private void configurarToolbar() {
+        setSupportActionBar(toolbar);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayShowTitleEnabled(true);
+        }
+    }
+
+    private void configurarListeners() {
+        fabAgregar.setOnClickListener(v -> {
+            mostrarFormulario();
+        });
+
+        btnGuardar.setOnClickListener(v -> {
+            if (idEmpresaActual == null) {
+                agregarEmpresa();
+            } else {
+                actualizarEmpresa();
             }
         });
 
-        recyclerViewInsumos.setAdapter(adapter);
-
-        fabAgregar.setOnClickListener(v -> mostrarDialogoInsumo(null, true));
-    }
-
-    private void configurarFiltros() {
-        // Filtro por nombre
-        etBuscarNombre.addTextChangedListener(new TextWatcher() {
+        btnCancelar.setOnClickListener(v -> {
+            limpiarFormulario();
+        });
+        
+        // Listener para el buscador
+        etBuscar.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                filtrarInsumos();
+                filtrarEmpresas(s.toString());
             }
 
             @Override
             public void afterTextChanged(Editable s) {}
         });
-
-        // Filtro por categoría
-        cargarCategorias();
-        spinnerCategoria.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                categoriaFiltro = parent.getItemAtPosition(position).toString();
-                filtrarInsumos();
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {}
-        });
     }
 
-    private void cargarCategorias() {
-        List<String> categorias = new ArrayList<>();
-        categorias.add("Todas");
-
-        Set<String> categoriasSet = new HashSet<>();
-        for (Insumo insumo : insumosCompletos) {
-            if (insumo.getCategoria() != null && !insumo.getCategoria().isEmpty()) {
-                categoriasSet.add(insumo.getCategoria());
-            }
-        }
-        categorias.addAll(categoriasSet);
-
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, categorias);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinnerCategoria.setAdapter(adapter);
+    private void mostrarFormulario() {
+        cardFormulario.setVisibility(View.VISIBLE);
+        fabAgregar.setVisibility(View.GONE);
     }
 
-    private void cargarInsumos() {
-        insumosCompletos = dbHelper.obtenerTodosInsumos();
-        filtrarInsumos();
+    private void ocultarFormulario() {
+        cardFormulario.setVisibility(View.GONE);
+        fabAgregar.setVisibility(View.VISIBLE);
     }
 
-    private void filtrarInsumos() {
-        List<Insumo> insumosFiltrados = new ArrayList<>();
-        String textoBusqueda = etBuscarNombre.getText().toString().toLowerCase();
-
-        for (Insumo insumo : insumosCompletos) {
-            boolean coincideNombre = insumo.getNombre().toLowerCase().contains(textoBusqueda);
-            boolean coincideCategoria = categoriaFiltro.equals("Todas") ||
-                    (insumo.getCategoria() != null && insumo.getCategoria().equals(categoriaFiltro));
-
-            if (coincideNombre && coincideCategoria) {
-                insumosFiltrados.add(insumo);
-            }
-        }
-
-        adapter.updateList(insumosFiltrados);
+    private void limpiarFormulario() {
+        idEmpresaActual = null;
+        etNombreEmpresa.setText("");
+        etTelefono.setText("");
+        etDomicilio.setText("");
+        etObservaciones.setText("");
+        etContacto.setText("");
+        etAbreviatura.setText("");
+        btnGuardar.setText("Guardar");
+        ocultarFormulario();
     }
 
-    private void mostrarDialogoInsumo(Insumo insumo, boolean esEdicion) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_form_insumo, null);
-        builder.setView(view);
-
-        TextInputEditText etNombre = view.findViewById(R.id.etNombre);
-        TextInputEditText etDescripcion = view.findViewById(R.id.etDescripcion);
-        TextInputEditText etCantidad = view.findViewById(R.id.etCantidad);
-        TextInputEditText etUnidadMedida = view.findViewById(R.id.etUnidadMedida);
-        TextInputEditText etPrecioUnitario = view.findViewById(R.id.etPrecioUnitario);
-        TextInputEditText etCategoria = view.findViewById(R.id.etCategoria);
-        Button btnGuardar = view.findViewById(R.id.btnGuardar);
-        Button btnCancelar = view.findViewById(R.id.btnCancelar);
-
-        if (insumo != null) {
-            etNombre.setText(insumo.getNombre());
-            etDescripcion.setText(insumo.getDescripcion());
-            if (insumo.getCantidad() != null) {
-                etCantidad.setText(String.valueOf(insumo.getCantidad()));
-            }
-            etUnidadMedida.setText(insumo.getUnidadMedida());
-            if (insumo.getPrecioUnitario() != null) {
-                etPrecioUnitario.setText(String.valueOf(insumo.getPrecioUnitario()));
-            }
-            etCategoria.setText(insumo.getCategoria());
-        }
-
-        AlertDialog dialog = builder.create();
-        dialog.setTitle(esEdicion && insumo != null ? "Editar Insumo" : "Nuevo Insumo");
-
-        btnGuardar.setOnClickListener(v -> {
-            if (validarFormulario(etNombre, etCantidad, etPrecioUnitario)) {
-                Insumo nuevoInsumo = new Insumo();
-                if (insumo != null) {
-                    nuevoInsumo.setId(insumo.getId());
-                }
-
-                nuevoInsumo.setNombre(etNombre.getText().toString().trim());
-                nuevoInsumo.setDescripcion(etDescripcion.getText().toString().trim());
-
-                try {
-                    nuevoInsumo.setCantidad(Double.parseDouble(etCantidad.getText().toString()));
-                } catch (NumberFormatException e) {
-                    nuevoInsumo.setCantidad(0.0);
-                }
-
-                nuevoInsumo.setUnidadMedida(etUnidadMedida.getText().toString().trim());
-
-                try {
-                    nuevoInsumo.setPrecioUnitario(Double.parseDouble(etPrecioUnitario.getText().toString()));
-                } catch (NumberFormatException e) {
-                    nuevoInsumo.setPrecioUnitario(0.0);
-                }
-
-                nuevoInsumo.setCategoria(etCategoria.getText().toString().trim());
-
-                if (insumo == null) {
-                    // Nuevo insumo
-                    SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
-                    nuevoInsumo.setFechaCreacion(sdf.format(new Date()));
-                    guardarInsumo(nuevoInsumo, true);
-                } else {
-                    // Actualizar insumo
-                    nuevoInsumo.setFechaCreacion(insumo.getFechaCreacion());
-                    guardarInsumo(nuevoInsumo, false);
-                }
-
-                dialog.dismiss();
-            }
-        });
-
-        btnCancelar.setOnClickListener(v -> dialog.dismiss());
-        dialog.show();
+    private void editarEmpresa(Empresa empresa) {
+        idEmpresaActual = empresa.getId();
+        etNombreEmpresa.setText(reemplazarDolarPorBs(empresa.getNombre()));
+        etTelefono.setText(reemplazarDolarPorBs(empresa.getTelefonos()));
+        etDomicilio.setText(reemplazarDolarPorBs(empresa.getDomicilio()));
+        etObservaciones.setText(reemplazarDolarPorBs(empresa.getObservaciones()));
+        etContacto.setText(reemplazarDolarPorBs(empresa.getContacto()));
+        etAbreviatura.setText(reemplazarDolarPorBs(empresa.getAbreviatura()));
+        btnGuardar.setText("Actualizar");
+        mostrarFormulario();
     }
 
-    private boolean validarFormulario(TextInputEditText etNombre,
-                                      TextInputEditText etCantidad,
-                                      TextInputEditText etPrecioUnitario) {
-        boolean valido = true;
-
-        if (etNombre.getText().toString().trim().isEmpty()) {
-            etNombre.setError("El nombre es obligatorio");
-            valido = false;
+    // Método helper para reemplazar $ por Bs.
+    private String reemplazarDolarPorBs(String texto) {
+        if (texto == null) {
+            return null;
         }
-
-        try {
-            double cantidad = Double.parseDouble(etCantidad.getText().toString());
-            if (cantidad <= 0) {
-                etCantidad.setError("La cantidad debe ser mayor a 0");
-                valido = false;
-            }
-        } catch (NumberFormatException e) {
-            etCantidad.setError("La cantidad debe ser un número válido");
-            valido = false;
-        }
-
-        try {
-            double precio = Double.parseDouble(etPrecioUnitario.getText().toString());
-            if (precio <= 0) {
-                etPrecioUnitario.setError("El precio debe ser mayor a 0");
-                valido = false;
-            }
-        } catch (NumberFormatException e) {
-            etPrecioUnitario.setError("El precio debe ser un número válido");
-            valido = false;
-        }
-
-        return valido;
+        return texto.replace("$", "Bs.");
     }
 
-    private void mostrarDialogoRestock(Insumo insumo) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_restock, null);
-        builder.setView(view);
-
-        TextView tvInsumoNombre = view.findViewById(R.id.tvInsumoNombre);
-        TextView tvCantidadActual = view.findViewById(R.id.tvCantidadActual);
-        TextInputEditText etNuevaCantidad = view.findViewById(R.id.etNuevaCantidad);
-        Button btnGuardarRestock = view.findViewById(R.id.btnGuardarRestock);
-        Button btnCancelarRestock = view.findViewById(R.id.btnCancelarRestock);
-
-        tvInsumoNombre.setText("Insumo: " + insumo.getNombre());
-        if (insumo.getCantidad() != null) {
-            tvCantidadActual.setText(String.format("%.2f %s",
-                    insumo.getCantidad(),
-                    insumo.getUnidadMedida() != null ? insumo.getUnidadMedida() : ""));
-        }
-
-        AlertDialog dialog = builder.create();
-        dialog.setTitle("Re-stock de Insumo");
-
-        btnGuardarRestock.setOnClickListener(v -> {
-            try {
-                double nuevaCantidad = Double.parseDouble(etNuevaCantidad.getText().toString());
-                if (nuevaCantidad < 0) {
-                    etNuevaCantidad.setError("La cantidad no puede ser negativa");
-                    return;
-                }
-
-                actualizarCantidadInsumo(insumo, nuevaCantidad);
-                dialog.dismiss();
-            } catch (NumberFormatException e) {
-                etNuevaCantidad.setError("Debe ingresar un número válido");
-            }
-        });
-
-        btnCancelarRestock.setOnClickListener(v -> dialog.dismiss());
-        dialog.show();
-    }
-
-    private void guardarInsumo(Insumo insumo, boolean esNuevo) {
-        // Siempre guardar localmente primero para actualizar la lista inmediatamente
-        if (esNuevo) {
-            long id = dbHelper.insertarInsumo(insumo);
-            insumo.setId((int)id);
-        } else {
-            dbHelper.actualizarInsumo(insumo);
-        }
-
-        // Actualizar lista inmediatamente
-        cargarInsumos();
-
-        // Si hay conexión, sincronizar con la API
-        if (NetworkUtils.isNetworkAvailable(this)) {
-            com.example.ac_actividadsigniapi_20nov.utils.ApiService apiService =
-                    com.example.ac_actividadsigniapi_20nov.utils.ApiClient.getApiService();
-
-            retrofit2.Call<Insumo> call = esNuevo ?
-                    apiService.crearInsumo(insumo) :
-                    apiService.actualizarInsumo(insumo.getId(), insumo);
-
-            call.enqueue(new retrofit2.Callback<Insumo>() {
-                @Override
-                public void onResponse(retrofit2.Call<Insumo> call, retrofit2.Response<Insumo> response) {
-                    if (response.isSuccessful() && response.body() != null) {
-                        // Actualizar con datos del servidor
-                        Insumo insumoServer = response.body();
-                        if (esNuevo) {
-                            dbHelper.actualizarInsumo(insumoServer);
-                        } else {
-                            dbHelper.actualizarInsumo(insumoServer);
-                        }
-                        cargarInsumos(); // Recargar para mostrar datos actualizados del servidor
-                    }
-                }
-
-                @Override
-                public void onFailure(retrofit2.Call<Insumo> call, Throwable t) {
-                    // Si falla, agregar a cola de sincronización
-                    syncManager.agregarASyncQueue("Insumo", esNuevo ? "INSERT" : "UPDATE",
-                            insumo.getId(), insumo);
-                }
-            });
-            Toast.makeText(this, "Insumo guardado", Toast.LENGTH_SHORT).show();
-        } else {
-            // Offline: agregar a cola de sincronización
-            syncManager.agregarASyncQueue("Insumo", esNuevo ? "INSERT" : "UPDATE",
-                    insumo.getId(), insumo);
-            Toast.makeText(this, "Insumo guardado localmente. Se sincronizará cuando haya conexión.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void actualizarCantidadInsumo(Insumo insumo, double nuevaCantidad) {
-        // Actualizar localmente primero para actualizar la lista inmediatamente
-        dbHelper.actualizarCantidadInsumo(insumo.getId(), nuevaCantidad);
-        cargarInsumos(); // Actualizar lista inmediatamente
-
-        if (NetworkUtils.isNetworkAvailable(this)) {
-            // Online: usar API PATCH
-            java.util.Map<String, Double> cantidadMap = new java.util.HashMap<>();
-            cantidadMap.put("cantidad", nuevaCantidad);
-
-            com.example.ac_actividadsigniapi_20nov.utils.ApiService apiService =
-                    com.example.ac_actividadsigniapi_20nov.utils.ApiClient.getApiService();
-
-            apiService.actualizarCantidadInsumo(insumo.getId(), cantidadMap)
-                    .enqueue(new retrofit2.Callback<Insumo>() {
-                        @Override
-                        public void onResponse(retrofit2.Call<Insumo> call,
-                                               retrofit2.Response<Insumo> response) {
-                            if (response.isSuccessful() && response.body() != null) {
-                                dbHelper.actualizarInsumo(response.body());
-                                cargarInsumos();
-                                Toast.makeText(InventarioActivity.this,
-                                        "Cantidad actualizada", Toast.LENGTH_SHORT).show();
-                            }
-                        }
-
-                        @Override
-                        public void onFailure(retrofit2.Call<Insumo> call, Throwable t) {
-                            // Si falla, agregar a cola de sincronización
-                            Insumo insumoActualizado = dbHelper.obtenerInsumo(insumo.getId());
-                            syncManager.agregarASyncQueue("Insumo", "UPDATE",
-                                    insumo.getId(), insumoActualizado);
-                            Toast.makeText(InventarioActivity.this,
-                                    "Cantidad actualizada localmente", Toast.LENGTH_SHORT).show();
-                        }
-                    });
-        } else {
-            // Offline: agregar a cola de sincronización
-            Insumo insumoActualizado = dbHelper.obtenerInsumo(insumo.getId());
-            syncManager.agregarASyncQueue("Insumo", "UPDATE", insumo.getId(), insumoActualizado);
-            Toast.makeText(this, "Cantidad actualizada localmente. Se sincronizará cuando haya conexión.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void confirmarEliminar(Insumo insumo) {
+    private void confirmarEliminar(Empresa empresa) {
         new AlertDialog.Builder(this)
-                .setTitle("Eliminar Insumo")
-                .setMessage("¿Está seguro de que desea eliminar " + insumo.getNombre() + "?")
-                .setPositiveButton("Eliminar", (dialog, which) -> eliminarInsumo(insumo))
+                .setTitle("Confirmar eliminación")
+                .setMessage("¿Está seguro de que desea eliminar la empresa: " + empresa.getNombre() + "?")
+                .setPositiveButton("Eliminar", (dialog, which) -> eliminarEmpresa(empresa))
                 .setNegativeButton("Cancelar", null)
                 .show();
     }
 
-    private void eliminarInsumo(Insumo insumo) {
-        // Eliminar localmente primero para actualizar la lista inmediatamente
-        dbHelper.eliminarInsumo(insumo.getId());
-        cargarInsumos(); // Actualizar lista inmediatamente
+    private void cargarEmpresas() {
+        // Cargar desde SQLite
+        listaEmpresasCompleta = dbHelper.obtenerTodasEmpresas();
+        // Aplicar filtro actual si existe
+        String textoBusqueda = etBuscar != null ? etBuscar.getText().toString() : "";
+        filtrarEmpresas(textoBusqueda);
+    }
+    
+    private void filtrarEmpresas(String textoBusqueda) {
+        listaEmpresas.clear();
+        
+        if (textoBusqueda == null || textoBusqueda.trim().isEmpty()) {
+            // Si no hay texto, mostrar todas
+            listaEmpresas.addAll(listaEmpresasCompleta);
+        } else {
+            // Filtrar por nombre, teléfono, domicilio, contacto o abreviatura
+            String textoLower = textoBusqueda.toLowerCase().trim();
+            for (Empresa empresa : listaEmpresasCompleta) {
+                boolean coincide = false;
+                
+                // Buscar en nombre
+                if (empresa.getNombre() != null && empresa.getNombre().toLowerCase().contains(textoLower)) {
+                    coincide = true;
+                }
+                // Buscar en teléfono
+                else if (empresa.getTelefonos() != null && empresa.getTelefonos().toLowerCase().contains(textoLower)) {
+                    coincide = true;
+                }
+                // Buscar en domicilio
+                else if (empresa.getDomicilio() != null && empresa.getDomicilio().toLowerCase().contains(textoLower)) {
+                    coincide = true;
+                }
+                // Buscar en contacto
+                else if (empresa.getContacto() != null && empresa.getContacto().toLowerCase().contains(textoLower)) {
+                    coincide = true;
+                }
+                // Buscar en abreviatura
+                else if (empresa.getAbreviatura() != null && empresa.getAbreviatura().toLowerCase().contains(textoLower)) {
+                    coincide = true;
+                }
+                
+                if (coincide) {
+                    listaEmpresas.add(empresa);
+                }
+            }
+        }
+        
+        adapter.updateList(listaEmpresas);
+    }
 
+    private void sincronizarDesdeAPI() {
+        if (!NetworkUtils.isNetworkAvailable(this)) {
+            Toast.makeText(this, "No hay conexión a internet", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Toast.makeText(this, "Cargando empresas desde API...", Toast.LENGTH_SHORT).show();
+
+        apiService.obtenerTodasEmpresas().enqueue(new Callback<List<Empresa>>() {
+            @Override
+            public void onResponse(Call<List<Empresa>> call, Response<List<Empresa>> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    int contador = 0;
+                    // Guardar todas las empresas en SQLite
+                    for (Empresa empresa : response.body()) {
+                        Empresa local = dbHelper.obtenerEmpresa(empresa.getId());
+                        if (local == null) {
+                            dbHelper.insertarEmpresa(empresa);
+                        } else {
+                            dbHelper.actualizarEmpresa(empresa);
+                        }
+                        contador++;
+                    }
+                    cargarEmpresas();
+                    Toast.makeText(MainActivity.this, "Se cargaron " + contador + " empresas desde la API", Toast.LENGTH_SHORT).show();
+                } else {
+                    String errorMsg = "Error en respuesta: " + response.code();
+                    if (response.errorBody() != null) {
+                        try {
+                            errorMsg += " - " + response.errorBody().string();
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    }
+                    Toast.makeText(MainActivity.this, errorMsg, Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onFailure(Call<List<Empresa>> call, Throwable t) {
+                String errorMsg = "Error al conectar con la API: " + t.getMessage();
+                if (t.getCause() != null) {
+                    errorMsg += "\nCausa: " + t.getCause().getMessage();
+                }
+                Toast.makeText(MainActivity.this, errorMsg, Toast.LENGTH_LONG).show();
+                t.printStackTrace();
+            }
+        });
+    }
+
+    private void agregarEmpresa() {
+        String nombre = etNombreEmpresa.getText().toString().trim();
+        if (nombre.isEmpty()) {
+            etNombreEmpresa.setError("El nombre es obligatorio");
+            return;
+        }
+
+        Empresa nuevaEmpresa = new Empresa();
+        nuevaEmpresa.setNombre(nombre);
+        nuevaEmpresa.setTelefonos(etTelefono.getText().toString().trim());
+        nuevaEmpresa.setDomicilio(etDomicilio.getText().toString().trim());
+        nuevaEmpresa.setObservaciones(etObservaciones.getText().toString().trim());
+        nuevaEmpresa.setContacto(etContacto.getText().toString().trim());
+        nuevaEmpresa.setAbreviatura(etAbreviatura.getText().toString().trim());
+
+        // Guardar localmente primero
+        long id = dbHelper.insertarEmpresa(nuevaEmpresa);
+        nuevaEmpresa.setId((int) id);
+        cargarEmpresas();
+        limpiarFormulario();
+
+        // Intentar sincronizar con API
         if (NetworkUtils.isNetworkAvailable(this)) {
-            com.example.ac_actividadsigniapi_20nov.utils.ApiService apiService =
-                    com.example.ac_actividadsigniapi_20nov.utils.ApiClient.getApiService();
+            apiService.crearEmpresa(nuevaEmpresa).enqueue(new Callback<Empresa>() {
+                @Override
+                public void onResponse(Call<Empresa> call, Response<Empresa> response) {
+                    if (response.isSuccessful() && response.body() != null) {
+                        // Actualizar con datos del servidor
+                        Empresa empresaServer = response.body();
+                        dbHelper.actualizarEmpresa(empresaServer);
+                        cargarEmpresas();
+                        Toast.makeText(MainActivity.this, "Empresa agregada y sincronizada", Toast.LENGTH_SHORT).show();
+                    }
+                }
 
-            apiService.eliminarInsumo(insumo.getId())
-                    .enqueue(new retrofit2.Callback<Void>() {
-                        @Override
-                        public void onResponse(retrofit2.Call<Void> call,
-                                               retrofit2.Response<Void> response) {
-                            if (response.isSuccessful()) {
-                                Toast.makeText(InventarioActivity.this,
-                                        "Insumo eliminado", Toast.LENGTH_SHORT).show();
-                            }
-                        }
-
-                        @Override
-                        public void onFailure(retrofit2.Call<Void> call, Throwable t) {
-                            // Si falla, agregar a cola de sincronización
-                            syncManager.agregarASyncQueue("Insumo", "DELETE", insumo.getId(), insumo);
-                            Toast.makeText(InventarioActivity.this,
-                                    "Insumo eliminado localmente", Toast.LENGTH_SHORT).show();
-                        }
-                    });
+                @Override
+                public void onFailure(Call<Empresa> call, Throwable t) {
+                    // Agregar a cola de sincronización
+                    syncManager.agregarASyncQueue("Empresa", "INSERT", nuevaEmpresa.getId(), nuevaEmpresa);
+                    Toast.makeText(MainActivity.this, "Empresa guardada localmente. Se sincronizará cuando haya conexión.", Toast.LENGTH_LONG).show();
+                }
+            });
         } else {
             // Offline: agregar a cola de sincronización
-            syncManager.agregarASyncQueue("Insumo", "DELETE", insumo.getId(), insumo);
-            Toast.makeText(this, "Insumo eliminado localmente. Se sincronizará cuando haya conexión.",
-                    Toast.LENGTH_LONG).show();
+            syncManager.agregarASyncQueue("Empresa", "INSERT", nuevaEmpresa.getId(), nuevaEmpresa);
+            Toast.makeText(this, "Empresa guardada localmente. Se sincronizará cuando haya conexión.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void actualizarEmpresa() {
+        String nombre = etNombreEmpresa.getText().toString().trim();
+        if (nombre.isEmpty()) {
+            etNombreEmpresa.setError("El nombre es obligatorio");
+            return;
+        }
+
+        Empresa empresa = dbHelper.obtenerEmpresa(idEmpresaActual);
+        if (empresa == null) {
+            Toast.makeText(this, "Error: Empresa no encontrada", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        empresa.setNombre(nombre);
+        empresa.setTelefonos(etTelefono.getText().toString().trim());
+        empresa.setDomicilio(etDomicilio.getText().toString().trim());
+        empresa.setObservaciones(etObservaciones.getText().toString().trim());
+        empresa.setContacto(etContacto.getText().toString().trim());
+        empresa.setAbreviatura(etAbreviatura.getText().toString().trim());
+
+        // Actualizar localmente primero
+        dbHelper.actualizarEmpresa(empresa);
+        cargarEmpresas();
+        limpiarFormulario();
+
+        // Intentar sincronizar con API
+        if (NetworkUtils.isNetworkAvailable(this)) {
+            apiService.actualizarEmpresa(empresa.getId(), empresa).enqueue(new Callback<Empresa>() {
+                @Override
+                public void onResponse(Call<Empresa> call, Response<Empresa> response) {
+                    if (response.isSuccessful() && response.body() != null) {
+                        // Actualizar con datos del servidor
+                        Empresa empresaServer = response.body();
+                        dbHelper.actualizarEmpresa(empresaServer);
+                        cargarEmpresas();
+                        Toast.makeText(MainActivity.this, "Empresa actualizada y sincronizada", Toast.LENGTH_SHORT).show();
+                    }
+                }
+
+                @Override
+                public void onFailure(Call<Empresa> call, Throwable t) {
+                    // Agregar a cola de sincronización
+                    syncManager.agregarASyncQueue("Empresa", "UPDATE", empresa.getId(), empresa);
+                    Toast.makeText(MainActivity.this, "Empresa actualizada localmente. Se sincronizará cuando haya conexión.", Toast.LENGTH_LONG).show();
+                }
+            });
+        } else {
+            // Offline: agregar a cola de sincronización
+            syncManager.agregarASyncQueue("Empresa", "UPDATE", empresa.getId(), empresa);
+            Toast.makeText(this, "Empresa actualizada localmente. Se sincronizará cuando haya conexión.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void eliminarEmpresa(Empresa empresa) {
+        // Eliminar localmente primero
+        dbHelper.eliminarEmpresa(empresa.getId());
+        cargarEmpresas();
+
+        // Intentar sincronizar con API
+        if (NetworkUtils.isNetworkAvailable(this)) {
+            apiService.eliminarEmpresa(empresa.getId()).enqueue(new Callback<Void>() {
+                @Override
+                public void onResponse(Call<Void> call, Response<Void> response) {
+                    if (response.isSuccessful()) {
+                        Toast.makeText(MainActivity.this, "Empresa eliminada", Toast.LENGTH_SHORT).show();
+                    }
+                }
+
+                @Override
+                public void onFailure(Call<Void> call, Throwable t) {
+                    // Agregar a cola de sincronización
+                    syncManager.agregarASyncQueue("Empresa", "DELETE", empresa.getId(), empresa);
+                    Toast.makeText(MainActivity.this, "Empresa eliminada localmente. Se sincronizará cuando haya conexión.", Toast.LENGTH_LONG).show();
+                }
+            });
+        } else {
+            // Offline: agregar a cola de sincronización
+            syncManager.agregarASyncQueue("Empresa", "DELETE", empresa.getId(), empresa);
+            Toast.makeText(this, "Empresa eliminada localmente. Se sincronizará cuando haya conexión.", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -481,18 +447,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == android.R.id.home) {
-            finish();
-            return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
-
-    @Override
     protected void onResume() {
         super.onResume();
-        cargarInsumos();
+        cargarEmpresas();
         // Si hay conexión, intentar sincronizar pendientes
         if (NetworkUtils.isNetworkAvailable(this)) {
             syncManager.sincronizarPendientes();

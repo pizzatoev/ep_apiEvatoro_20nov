@@ -1,21 +1,36 @@
 package com.example.ep_apisql_20nov.models;
 
+import com.google.gson.annotations.SerializedName;
+
 import java.io.Serializable;
 
 public class Empresa implements Serializable {
-    private Integer id;
+    @SerializedName("IdEmpresa")
+    private Integer idEmpresa;
+    
+    @SerializedName("Nombre")
     private String nombre;
+    
+    @SerializedName("Telefonos")
     private String telefonos;
-    private Double domicilio;
+    
+    @SerializedName("Domicilio")
+    private String domicilio;
+    
+    @SerializedName("Observaciones")
     private String observaciones;
+    
+    @SerializedName("Contacto")
     private String contacto;
+    
+    @SerializedName("Abreviatura")
     private String abreviatura;
 
     // Constructores
     public Empresa() {
     }
 
-    public Empresa(String tipo, String descripcion, Double monto, String fecha, String clasificacion) {
+    public Empresa(String nombre, String telefonos, String domicilio, String observaciones, String contacto, String abreviatura) {
         this.nombre = nombre;
         this.telefonos = telefonos;
         this.domicilio = domicilio;
@@ -25,22 +40,32 @@ public class Empresa implements Serializable {
     }
 
     // Getters y Setters
+    public Integer getIdEmpresa() {
+        return idEmpresa;
+    }
+
+    public void setIdEmpresa(Integer idEmpresa) {
+        this.idEmpresa = idEmpresa;
+    }
+
+    // Método de compatibilidad con código existente
     public Integer getId() {
-        return id;
+        return idEmpresa;
     }
 
     public void setId(Integer id) {
-        this.id = id;
+        this.idEmpresa = id;
     }
 
-    public String getNombre () {
+    public String getNombre() {
         return nombre;
     }
 
     public void setNombre(String nombre) {
         this.nombre = nombre;
     }
-    public String getTelefonos () {
+
+    public String getTelefonos() {
         return telefonos;
     }
 
@@ -60,15 +85,15 @@ public class Empresa implements Serializable {
         return observaciones;
     }
 
-    public void setObservaciones(String monto) {
-        this.observaciones = monto;
+    public void setObservaciones(String observaciones) {
+        this.observaciones = observaciones;
     }
 
     public String getContacto() {
         return contacto;
     }
 
-    public void setContacto(String fecha) {
+    public void setContacto(String contacto) {
         this.contacto = contacto;
     }
 
@@ -79,7 +104,5 @@ public class Empresa implements Serializable {
     public void setAbreviatura(String abreviatura) {
         this.abreviatura = abreviatura;
     }
-
-
 }
 

@@ -14,17 +14,22 @@ public class ApiClient {
     
     public static Retrofit getRetrofit() {
         if (retrofit == null) {
-            // Configurar logging interceptor
+            // Configurar logging interceptor para ver las peticiones
             HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
             logging.setLevel(HttpLoggingInterceptor.Level.BODY);
             
+            // Configurar OkHttpClient con timeout y logging
             OkHttpClient client = new OkHttpClient.Builder()
                 .addInterceptor(logging)
+                .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                 .build();
             
-            // Configurar Gson con formato de fecha personalizado si es necesario
+            // Configurar Gson
             Gson gson = new GsonBuilder()
                 .setLenient()
+                .serializeNulls()
                 .create();
             
             retrofit = new Retrofit.Builder()

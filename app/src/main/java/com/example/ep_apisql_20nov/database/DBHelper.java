@@ -20,7 +20,7 @@ public class DBHelper extends SQLiteOpenHelper {
     private static final String TABLE_SYNC_QUEUE = "sync_queue";
 
 
-    // Columnas Insumo
+    // Columnas Empresa
     private static final String COL_EMPRESA_ID = "Id";
     private static final String COL_EMPRESA_NOMBRE = "Nombre";
     private static final String COL_EMPRESA_TELEFONOS = "Telefonos";
@@ -44,8 +44,8 @@ public class DBHelper extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        // Tabla Insumo
-        String createInsumoTable = "CREATE TABLE " + TABLE_EMPRESA + " (" +
+        // Tabla Empresa
+        String createEmpresaTable = "CREATE TABLE " + TABLE_EMPRESA + " (" +
                 COL_EMPRESA_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
                 COL_EMPRESA_NOMBRE + " TEXT NOT NULL, " +
                 COL_EMPRESA_TELEFONOS + " TEXT, " +
@@ -54,7 +54,7 @@ public class DBHelper extends SQLiteOpenHelper {
                 COL_EMPRESA_CONTACTO + " TEXT, " +
                 COL_EMPRESA_ABREVIATURA + " TEXT" +
                 ")";
-        db.execSQL(createInsumoTable);
+        db.execSQL(createEmpresaTable);
         // Tabla SyncQueue
         String createSyncQueueTable = "CREATE TABLE " + TABLE_SYNC_QUEUE + " (" +
                 COL_SYNC_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
@@ -74,11 +74,14 @@ public class DBHelper extends SQLiteOpenHelper {
         onCreate(db);
     }
 
-    // ==================== MÉTODOS CRUD INSUMO ====================
+    // ==================== MÉTODOS CRUD EMPRESA ====================
 
     public long insertarEmpresa(Empresa empresa) {
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
+        if (empresa.getIdEmpresa() != null) {
+            values.put(COL_EMPRESA_ID, empresa.getIdEmpresa());
+        }
         values.put(COL_EMPRESA_NOMBRE, empresa.getNombre());
         values.put(COL_EMPRESA_TELEFONOS, empresa.getTelefonos());
         values.put(COL_EMPRESA_DOMICILIO, empresa.getDomicilio());
@@ -105,9 +108,7 @@ public class DBHelper extends SQLiteOpenHelper {
         return rowsAffected > 0;
     }
 
-
-
-    public boolean eliminarInsumo(int id) {
+    public boolean eliminarEmpresa(int id) {
         SQLiteDatabase db = this.getWritableDatabase();
         int rowsAffected = db.delete(TABLE_EMPRESA, COL_EMPRESA_ID + " = ?",
                 new String[]{String.valueOf(id)});
@@ -128,24 +129,24 @@ public class DBHelper extends SQLiteOpenHelper {
         return empresa;
     }
 
-    public List<Empresa> obtenerTodosInsumos() {
-        List<Empresa> insumos = new ArrayList<>();
+    public List<Empresa> obtenerTodasEmpresas() {
+        List<Empresa> empresas = new ArrayList<>();
         SQLiteDatabase db = this.getReadableDatabase();
         Cursor cursor = db.query(TABLE_EMPRESA, null, null, null, null, null, COL_EMPRESA_NOMBRE);
         if (cursor.moveToFirst()) {
             do {
-                insumos.add(cursorToEmpresa(cursor));
+                empresas.add(cursorToEmpresa(cursor));
             } while (cursor.moveToNext());
         }
         cursor.close();
         db.close();
-        return insumos;
+        return empresas;
     }
 
 
     private Empresa cursorToEmpresa(Cursor cursor) {
         Empresa empresa = new Empresa();
-        empresa.setId(cursor.getInt(cursor.getColumnIndexOrThrow(COL_EMPRESA_ID)));
+        empresa.setIdEmpresa(cursor.getInt(cursor.getColumnIndexOrThrow(COL_EMPRESA_ID)));
         empresa.setNombre(cursor.getString(cursor.getColumnIndexOrThrow(COL_EMPRESA_NOMBRE)));
         empresa.setTelefonos(cursor.getString(cursor.getColumnIndexOrThrow(COL_EMPRESA_TELEFONOS)));
         empresa.setDomicilio(cursor.getString(cursor.getColumnIndexOrThrow(COL_EMPRESA_DOMICILIO)));
